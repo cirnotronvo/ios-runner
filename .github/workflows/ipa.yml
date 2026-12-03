@@ -1,0 +1,45 @@
+name: App Store Archive
+
+on:
+  schedule:
+    - cron: "37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Read official App Store metadata
+        id: app
+        run: python archive.py
+      - name: Check archive
+        id: archive
+        shell: bash
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            STATUS=$?
+            if [ "$STATUS" -ne 2 ]; then exit "$STATUS"; fi
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          VERSION: ${{ steps.app.outputs.version }}
+      - name: Publish metadata
+        if: steps.archive.outputs.exists != 'true'
+        run: gh release create "$VERSION" archive/manifest.json --title "$VERSION" --notes-file archive/release-notes.md --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.app.outputs.version }}

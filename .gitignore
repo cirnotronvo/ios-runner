@@ -1,0 +1,6 @@
+archive/
+__pycache__/
+*.ipa
+*.part
+*.tmp
+.env
